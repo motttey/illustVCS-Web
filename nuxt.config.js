@@ -32,6 +32,7 @@ export default defineNuxtConfig({
         'bootstrap-vue-next',
         '@vue/devtools-core',
         '@vue/devtools-kit',
+        'ag-psd',
         'crypto-js/sha256',
         'd3',
         'd3-dag',

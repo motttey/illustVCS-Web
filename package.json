@@ -4,6 +4,7 @@
   "description": "version control system for drawing",
   "author": "motttey",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "nuxi dev",
     "build": "nuxi build",
