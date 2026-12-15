@@ -1,113 +1,78 @@
 <template>
-  <div class="container">
-    <div>
-      <h1 class="title">
-        illustVCS
-      </h1>
-      <h2 class="subtitle">
-        version control system for drawing
-      </h2>
+  <div class="editor">
+    <header class="editor_header">
+      <h1 class="editor_title">illustVCS</h1>
 
-      <div id="revisions">
-        <div class="revisions_header">
-          <div class="revisions_title">
-            <span>Revisions (selected layer: {{ layer_index }})</span>
-            <small class="operation_hint">s: save / r: redo / ctrl: undo / l: change layer / shift+d: toggle eraser</small>
-          </div>
-
-          <div class="revisions_actions">
-            <button
-              type="button"
-              class="btn btn-primary psd_export_button"
-              :disabled="!canExportPsd || isExportingPsd"
-              @click="exportPsd"
-            >
-              {{ isExportingPsd ? 'Exporting PSD...' : 'Export PSD' }}
-            </button>
-            <div class="revisions_toolbar btn-group" role="group" aria-label="Operations">
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-primary"
-                title="Save (S)"
-                @click="saveRevision"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-secondary"
-                title="Undo (Ctrl)"
-                :disabled="!canUndo"
-                @click="handleUndo"
-              >
-                Undo
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-secondary"
-                title="Redo (R)"
-                :disabled="!canRedo"
-                @click="handleRedo"
-              >
-                Redo
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-success"
-                title="Change layer (L)"
-                @click="handleChangeLayer"
-              >
-                Next layer
-              </button>
-
-              <button
-                type="button"
-                class="btn btn-sm btn-outline-info"
-                title="Add layer"
-                @click="addLayer"
-              >
-                Add layer
-              </button>
-            </div>
-            <small v-if="psdExportError" class="text-danger" role="alert">{{ psdExportError }}</small>
-          </div>
+      <div class="editor_actions" role="group" aria-label="Drawing actions">
+        <div class="btn-group" role="group" aria-label="Undo and redo">
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary header_button"
+            title="Undo (Ctrl)"
+            :disabled="!canUndo"
+            @click="handleUndo"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary header_button"
+            title="Redo (R)"
+            :disabled="!canRedo"
+            @click="handleRedo"
+          >
+            Redo
+          </button>
         </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary header_button"
+          :disabled="!canExportPsd || isExportingPsd"
+          @click="exportPsd"
+        >
+          {{ isExportingPsd ? 'Exporting PSD...' : 'Export PSD' }}
+        </button>
+        <button type="button" class="btn btn-sm btn-primary" title="Save (S)" @click="saveRevision">
+          Save
+        </button>
       </div>
 
-      <div id="tool_area">
-        <div id="palette">
-          <div class="palette_row">
-            <label class="palette_label" for="inputColor">Select Color</label>
-            <input id="inputColor" width="200px" type="color" value="#000000">
+      <p v-if="psdExportError" class="export_error text-danger" role="alert">{{ psdExportError }}</p>
+    </header>
+
+    <main class="workspace">
+      <section class="drawing_panel" aria-label="Drawing workspace">
+        <div class="drawing_tools" role="group" aria-label="Drawing tools">
+          <div class="btn-group" role="group" aria-label="Tool">
+            <button
+              type="button"
+              class="btn btn-sm"
+              :class="toolMode === 'pen' ? 'btn-primary' : 'btn-outline-primary'"
+              :aria-pressed="toolMode === 'pen'"
+              title="Pen"
+              @click="toolMode = 'pen'"
+            >
+              Pen
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :class="toolMode === 'eraser' ? 'btn-danger' : 'btn-outline-danger'"
+              :aria-pressed="toolMode === 'eraser'"
+              title="Eraser (Shift+D)"
+              @click="toolMode = 'eraser'"
+            >
+              Eraser
+            </button>
           </div>
 
-          <div class="palette_row">
-            <label class="palette_label">Tool</label>
-            <div class="btn-group" role="group" aria-label="Tool">
-              <button
-                type="button"
-                class="btn btn-sm"
-                :class="toolMode === 'pen' ? 'btn-primary' : 'btn-outline-primary'"
-                title="Pen"
-                @click="toolMode = 'pen'"
-              >
-                Pen
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm"
-                :class="toolMode === 'eraser' ? 'btn-danger' : 'btn-outline-danger'"
-                title="Eraser (Shift+D)"
-                @click="toolMode = 'eraser'"
-              >
-                Eraser
-              </button>
-            </div>
-            <small class="tool_hint">Shift+D</small>
+          <div class="tool_field">
+            <label for="inputColor">Color</label>
+            <input id="inputColor" type="color" value="#000000">
           </div>
 
-          <div class="palette_row">
-            <label class="palette_label" for="inputStrokeWidth">Pen Width</label>
+          <div class="tool_field">
+            <label for="inputStrokeWidth">Width</label>
             <input
               id="inputStrokeWidth"
               type="range"
@@ -116,58 +81,77 @@
               step="1"
               v-model.number="strokeWidth"
             >
-            <span class="palette_value">{{ strokeWidth }}px</span>
+            <span class="stroke_width">{{ strokeWidth }} px</span>
           </div>
         </div>
 
-        <div id="layers">
-          <button
-            v-for="(layer, idx) in all_stage_layers"
-            :key="layer.index"
-            type="button"
-            class="layer_card"
-            :class="{ layer_card_selected: idx === layer_index }"
-            @click="selectLayerByIndex(idx)"
-          >
-            <div class="layer_card_label">
-              Layer {{ idx }}
-            </div>
-            <div class="layer_card_preview">
-              <img
-                v-if="head_hash[idx]"
-                :src="getLayerPreviewForLayer(idx)"
-                :alt="`Layer ${idx} preview`"
+        <div class="canvas_viewport">
+          <div id="canvas_holder">
+            <canvas
+              v-for="(layer, idx) in all_stage_layers"
+              :key="layer.index"
+              :id="`layer${idx + 1}`"
+              width="960"
+              height="800"
+            ></canvas>
+            <canvas
+              id="drawingCanvas"
+              width="960"
+              height="800"
+              :style="{ cursor: toolMode === 'eraser' ? 'cell' : 'crosshair' }"
+            ></canvas>
+          </div>
+        </div>
+      </section>
+
+      <aside class="editor_sidebar" aria-label="Layers and revisions">
+        <section class="layers_panel" aria-labelledby="layers_heading">
+          <div class="panel_header">
+            <h2 id="layers_heading">Layers</h2>
+            <div class="btn-group" role="group" aria-label="Layer actions">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary"
+                title="Change layer (L)"
+                @click="handleChangeLayer"
               >
-              <div v-else class="layer_card_preview_placeholder">
-                (no revision)
-              </div>
+                Next layer
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" @click="addLayer">
+                Add layer
+              </button>
             </div>
-          </button>
-        </div>
-      </div>
+          </div>
+          <div id="layers">
+            <button
+              v-for="(layer, idx) in all_stage_layers"
+              :key="layer.index"
+              type="button"
+              class="layer_card"
+              :aria-pressed="idx === layer_index"
+              @click="selectLayerByIndex(idx)"
+            >
+              <span class="layer_card_preview" aria-hidden="true">
+                <img v-if="head_hash[idx]" :src="getLayerPreviewForLayer(idx)" alt="">
+                <span v-else class="layer_card_placeholder">No revision</span>
+              </span>
+              <span>Layer {{ idx }}</span>
+            </button>
+          </div>
+        </section>
 
-      <div id="work_area">
-        <div id="canvas_holder">
-          <canvas
-            v-for="(layer, idx) in all_stage_layers"
-            :key="layer.index"
-            :id="`layer${idx + 1}`"
-            width="960"
-            height="800"
-          ></canvas>
-          <canvas
-            id="drawingCanvas"
-            width="960"
-            height="800"
-            :style="{ cursor: toolMode === 'eraser' ? 'cell' : 'crosshair' }"
-          ></canvas>
-        </div>
-
-        <div id="dag_div">
-          <svg id="dag"></svg>
-        </div>
-      </div>
-    </div>
+        <section class="revisions_panel" aria-labelledby="revisions_heading">
+          <div class="panel_header">
+            <h2 id="revisions_heading">Revisions</h2>
+            <span class="layer_status">Layer {{ layer_index }}</span>
+          </div>
+          <p v-if="!head_hash[layer_index]" class="revisions_empty">Save a revision to see it here.</p>
+          <div id="dag_div">
+            <svg id="dag"></svg>
+          </div>
+        </section>
+      </aside>
+    </main>
   </div>
 </template>
 
@@ -819,7 +803,6 @@ function buildDagDataForLayer(layerIdx: number): DagNodeDatum[] {
 }
 
 function renderDagForSelectedLayer() {
-  const containerEl = document.querySelector<HTMLDivElement>('#dag_div')
   const svgEl = document.querySelector<SVGSVGElement>('#dag')
   if (!svgEl) return
 
@@ -1013,13 +996,8 @@ function renderDagForSelectedLayer() {
   }
   const pad = margin * 2
 
-  const minW = containerEl?.clientWidth ?? 360
-  const minH = containerEl?.clientHeight ?? 800
-
-  const contentW = Math.ceil(bbox.width + pad * 2)
-  const contentH = Math.ceil(bbox.height + pad * 2)
-  const svgW = Math.max(minW, contentW)
-  const svgH = Math.max(minH, contentH)
+  const svgW = Math.ceil(bbox.width + pad * 2)
+  const svgH = Math.ceil(bbox.height + pad * 2)
 
   const vbX = Math.floor(bbox.x - pad)
   const vbY = Math.floor(bbox.y - pad)
@@ -1200,152 +1178,239 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style>
-.palette_row {
+<style scoped>
+.editor {
+  --editor-ink: #1c2738;
+  --editor-muted: #536276;
+  --editor-border: #dbe2eb;
+  --editor-gutter: clamp(0.75rem, 1.5vw, 1.25rem);
   display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-content: start;
-  margin: 6px 0;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 22rem;
+  background: #eef2f7;
+  color: var(--editor-ink);
 }
 
-.palette_label {
-  font-size: 12px;
-  color: #444;
-  width: 88px;
-  text-align: right;
-}
-
-.palette_value {
-  font-size: 12px;
-  color: #444;
-  width: 48px;
-  text-align: left;
-}
-
-.tool_hint {
-  font-size: 11px;
-  color: #666;
-  margin-left: 6px;
-}
-
-.container {
-  margin: 1rem auto;
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  text-align: center;
-}
-
-.title {
-  font-family: 'Quicksand', 'Source Sans Pro', 'Helvetica Neue', Arial, sans-serif;
-  font-weight: 500;
-  font-size: 72px;
-  color: #888;
-  letter-spacing: 8px;
-}
-
-.subtitle {
-  font-weight: 300;
-  font-size: 36px;
-  color: #888;
-  word-spacing: 5px;
-  padding-bottom: 15px;
-}
-
-.links {
-  padding-top: 15px;
-}
-
-.span_selected {
-  text-decoration: underline;
-}
-
-canvas {
-  position: absolute;
+.editor_header {
+  position: sticky;
+  z-index: 10;
   top: 0;
-  left: 0;
-}
-
-#tool_area {
   display: flex;
-  justify-content: flex-start;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 1rem;
+  min-height: 3.25rem;
+  padding: 0.5rem var(--editor-gutter);
+  border-bottom: 1px solid #e9bb7b;
+  background: #ffe2b8;
 }
 
-#work_area {
+.editor_title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.editor_actions {
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.header_button {
+  --bs-btn-color: #523717;
+  --bs-btn-border-color: #ae814a;
+  --bs-btn-hover-color: #3a290f;
+  --bs-btn-hover-bg: #f5ce96;
+  --bs-btn-hover-border-color: #8f6533;
+  --bs-btn-active-color: #3a290f;
+  --bs-btn-active-bg: #f0c183;
+  --bs-btn-active-border-color: #8f6533;
+  --bs-btn-disabled-color: #523717;
+  --bs-btn-disabled-border-color: #ae814a;
+}
+
+.export_error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.875rem;
+  text-align: end;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(16rem, 22vw, 19rem);
+  flex: 1;
+  min-height: 0;
+}
+
+.drawing_panel,
+.editor_sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.drawing_tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 3rem;
+  padding: 0.5rem var(--editor-gutter);
+  border-bottom: 1px solid var(--editor-border);
+  background: #fff;
+}
+
+.tool_field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--editor-muted);
+  font-size: 0.8125rem;
+}
+
+#inputColor {
+  width: 2.25rem;
+  height: 1.875rem;
+  padding: 0.125rem 0.25rem;
+  border: 1px solid var(--editor-border);
+  border-radius: 0.375rem;
+  background: #fff;
+  cursor: pointer;
+}
+
+#inputStrokeWidth {
+  width: clamp(4.5rem, 12vw, 8rem);
+  accent-color: var(--bs-primary);
+}
+
+.stroke_width {
+  min-width: 3.25em;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas_viewport {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
+  padding: clamp(0.5rem, 1.25vmin, 1rem);
+  container-type: size;
 }
 
 #canvas_holder {
   position: relative;
-  margin: 10px;
-  border: 1px solid #ddd;
-  width: 960px;
-  height: 800px
+  width: min(100cqw, 120cqh);
+  aspect-ratio: 6 / 5;
+  background: #fff;
+  box-shadow: 0 0 0 1px #ccd6e2, 0 0.25rem 1rem rgba(28, 39, 56, 0.08);
 }
 
-#dag_div {
-  width: auto;
-  height: 800px;
-  margin: 10px;
+#canvas_holder canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#drawingCanvas {
+  touch-action: none;
+}
+
+.editor_sidebar {
+  border-inline-start: 1px solid var(--editor-border);
+  background: #fff;
+}
+
+.layers_panel,
+.revisions_panel {
   display: flex;
-  align-items: stretch;
-  overflow: auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
-#dag {
-  border: 1px solid #ddd;
-  background: #fafafa;
-  display: block;
+.layers_panel {
+  max-height: 45%;
+}
+
+.revisions_panel {
+  flex: 1;
+  border-top: 1px solid var(--editor-border);
+}
+
+.panel_header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.panel_header h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.layer_status {
+  color: var(--editor-muted);
+  font-size: 0.8125rem;
 }
 
 #layers {
-  display: flex;
-  gap: 10px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin: 10px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.25rem 0.75rem 0.75rem;
+  overflow: auto;
 }
 
 .layer_card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid #ddd;
-  background: #fafafa;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.layer_card:focus {
-  outline: none;
-}
-
-.layer_card_selected {
-  border-color: #0d6efd;
-  box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.35);
-}
-
-.layer_card_label {
-  font-size: 12px;
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.25rem;
+  border: 1px solid var(--editor-border);
+  border-radius: 0.375rem;
+  background: #f8fafc;
+  color: inherit;
+  font-size: 0.75rem;
   font-weight: 600;
-  color: #333;
+}
+
+.layer_card:hover,
+.layer_card[aria-pressed='true'] {
+  border-color: var(--bs-primary);
+}
+
+.layer_card[aria-pressed='true'] {
+  background: #edf4ff;
+  color: #084298;
+}
+
+.layer_card:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 1px;
 }
 
 .layer_card_preview {
-  width: 120px;
-  height: 100px;
-  border: 1px solid #eee;
-  background: #fafafa;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 6 / 5;
+  border-radius: 0.25rem;
+  background: #fff;
   overflow: hidden;
 }
 
@@ -1355,46 +1420,69 @@ canvas {
   object-fit: contain;
 }
 
-.layer_card_preview_placeholder {
-  font-size: 11px;
-  color: #888;
+.layer_card_placeholder {
+  color: var(--editor-muted);
+  font-size: 0.625rem;
+  font-weight: 400;
 }
 
-.revisions_header {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: center;
+.revisions_empty {
+  margin: 0;
+  padding: 0.25rem 0.75rem 0.75rem;
+  color: var(--editor-muted);
+  font-size: 0.8125rem;
 }
 
-.revisions_title {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+#dag_div {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
-.revisions_toolbar {
-  flex: 0 0 auto;
+#dag {
+  display: block;
 }
 
-.revisions_actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  flex: 0 0 auto;
+#dag:empty {
+  display: none;
 }
 
-.psd_export_button {
-  width: 192px;
-  height: 44px;
-  padding: 8px 20px;
-  font-size: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-}
+@media (max-width: 52rem) {
+  .editor {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
 
-.operation_hint {
-  color: #888;
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .canvas_viewport {
+    container-type: normal;
+  }
+
+  #canvas_holder {
+    width: 100%;
+  }
+
+  .editor_sidebar {
+    border-top: 1px solid var(--editor-border);
+    border-inline-start: 0;
+  }
+
+  .layers_panel {
+    max-height: none;
+  }
+
+  #layers {
+    grid-template-columns: repeat(auto-fill, 5rem);
+    max-height: 14rem;
+  }
+
+  #dag_div {
+    max-height: 20rem;
+  }
 }
 </style>
