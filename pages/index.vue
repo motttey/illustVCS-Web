@@ -198,10 +198,9 @@ import type {
   DagNodeDatum,
   ObjectId,
   Revision,
-  Stroke
+  Stroke,
+  StrokePoint as Point
 } from '~/types/pages-index'
-
-type Point = { x: number; y: number }
 
 type PixiStage = {
   canvas: HTMLCanvasElement
@@ -336,14 +335,7 @@ function colorToNumber(color: string) {
 const strokeWidth = ref(2)
 
 function applyStrokeStyle(g: Graphics, color: string, width: number) {
-  // Pixi v8+: prefer setStrokeStyle() + stroke()
-  const c = colorToNumber(color)
-  if (typeof (g as any).setStrokeStyle === 'function') {
-    ;(g as any).setStrokeStyle({ width, color: c, cap: 'round', join: 'round' })
-    return
-  }
-  // Fallback for older Pixi builds
-  ;(g as any).lineStyle?.(width, c, 1)
+  g.setStrokeStyle({ width, color: colorToNumber(color), cap: 'round', join: 'round' })
 }
 
 function redrawPath(g: Graphics, color: string, width: number, points: Point[]) {
@@ -357,7 +349,7 @@ function redrawPath(g: Graphics, color: string, width: number, points: Point[]) 
     g.lineTo(points[i].x, points[i].y)
   }
 
-  g.stroke?.()
+  g.stroke()
 }
 
 async function createStageFromCanvas(canvas: HTMLCanvasElement): Promise<PixiStage> {
@@ -378,7 +370,7 @@ async function createStageFromCanvas(canvas: HTMLCanvasElement): Promise<PixiSta
   const render = () => renderer.render(container)
   const destroy = () => {
     try {
-      ;(renderer as any).destroy?.(true)
+      renderer.destroy(true)
     } catch {
       console.log('destroy failed, fallback to legacy destroy')
     }
@@ -442,7 +434,7 @@ function eraseAtPoint(p: Point) {
     const stroke = layer.objectsById[id]
     if (!stroke) continue
 
-    const d = distPointToPolyline(p, stroke.points as any)
+    const d = distPointToPolyline(p, stroke.points)
     if (d > radius) continue
 
     const found = st.container.getChildByName(id)
@@ -725,7 +717,7 @@ function saveRevision() {
   all_stage_layers.value.forEach((layer) => {
     // NOTE: children order affects z-order, so we keep the current order when
     // computing the revision key.
-    const rev = (layer.stage?.container?.children?.map((x) => String((x as any)?.label ?? '')) ?? []).filter(Boolean)
+    const rev = (layer.stage?.container?.children?.map((x) => String(x.label ?? '')) ?? []).filter(Boolean)
     // ハッシュを作成してレイヤーのキーとする
     const layerKey = sha256(`${layer.index}:${rev.join(',')}`).toString()
     layer_objects.push({ key: layerKey, revs: rev })
@@ -884,9 +876,10 @@ function renderDagForSelectedLayer() {
   const data = showFullHistory.value ? row.history : row.data
   if (data.length === 0) return
 
-  let dag: any
+  type HistoryNode = d3dag.DagNode<DagNodeDatum, undefined>
+  let dag: d3dag.Dag<HistoryNode>
   try {
-    dag = d3dag.dagStratify()(data)
+    dag = d3dag.dagStratify<DagNodeDatum>()(data)
   } catch (e) {
     console.error('renderDagForSelectedLayer: failed to build DAG', e, data)
     return
@@ -900,7 +893,7 @@ function renderDagForSelectedLayer() {
   const margin = 10
 
   const layout = d3dag
-    .sugiyama()
+    .sugiyama<HistoryNode>()
     .nodeSize(() => [nodeWidth + nodeGapX, nodeHeight + nodeGapY])
 
   const { dag: laidOut, width, height } = layout(dag)
@@ -917,11 +910,11 @@ function renderDagForSelectedLayer() {
   const g = svg.append('g').attr('transform', `translate(${margin * 2}, ${margin})`)
 
   const line = d3
-    .line()
+    .line<Point>()
     // Use straight lines (no spline smoothing)
     .curve(d3.curveLinear)
-    .x((d: any) => d.x)
-    .y((d: any) => d.y)
+    .x((d) => d.x)
+    .y((d) => d.y)
 
   g.append('g')
     .attr('fill', 'none')
@@ -930,37 +923,27 @@ function renderDagForSelectedLayer() {
     .selectAll('path')
     .data(laidOut.links())
     .join('path')
-    .attr('d', (link: any) => line(link.points))
+    .attr('d', (link) => line(link.points))
 
-  const nodeId = (node: any) => node?.id ?? ''
-  const currentHeadId = () => head_hash.value[layer_index.value] ?? ''
-
-  const hasChild = new Set<string>()
-  for (const l of laidOut.links()) {
-    const src = (l as any)?.source
-    const id = nodeId(src)
-    if (id) hasChild.add(id)
-  }
-  const isLeaf = (node: any) => !hasChild.has(nodeId(node))
-  const isHead = (node: any) => currentHeadId() === nodeId(node)
-  const shouldUseFullSize = (node: any) => isLeaf(node) || isHead(node)
-
-  const baseScaleForNode = (node: any) => (shouldUseFullSize(node) ? 1 : 0.75)
-  const nodeTransform = (node: any, scale: number) => `translate(${node.x}, ${node.y}) scale(${scale})`
+  const nodes = laidOut.descendants()
+  type LayoutNode = typeof nodes[number]
+  const shouldUseFullSize = (node: LayoutNode) =>
+    node.children().length === 0 || node.id === head_hash.value[layer_index.value]
+  const baseScaleForNode = (node: LayoutNode) => (shouldUseFullSize(node) ? 1 : 0.75)
+  const nodeTransform = (node: LayoutNode, scale: number) => `translate(${node.x}, ${node.y}) scale(${scale})`
 
   const nodeG = g
     .append('g')
     .selectAll('g')
-    .data(laidOut.descendants())
+    .data(nodes)
     .join('g')
-    .attr('transform', (node: any) => nodeTransform(node, baseScaleForNode(node)))
+    .attr('transform', (node) => nodeTransform(node, baseScaleForNode(node)))
 
   nodeG
     .style('cursor', 'pointer')
-    .on('click', (_event: any, node: any) => {
+    .on('click', (_event, node) => {
       const layerIdx = layer_index.value
-      const datum = node?.data as DagNodeDatum | undefined
-      if (!datum) return
+      const datum = node.data
 
       head_hash.value[layerIdx] = datum.id
       // Derive revs from the revision store to avoid any mismatch between the
@@ -969,17 +952,17 @@ function renderDagForSelectedLayer() {
       checkoutLayerToRevs(layerIdx, revs)
       renderDagForSelectedLayer()
     })
-    .on('mouseenter', (event: any, node: any) => {
+    .on('mouseenter', function (_event, node) {
       if (shouldUseFullSize(node)) return
-      d3.select(event.currentTarget)
+      d3.select(this)
         .interrupt()
         .transition()
         .duration(120)
         .attr('transform', nodeTransform(node, 1))
     })
-    .on('mouseleave', (event: any, node: any) => {
+    .on('mouseleave', function (_event, node) {
       if (shouldUseFullSize(node)) return
-      d3.select(event.currentTarget)
+      d3.select(this)
         .interrupt()
         .transition()
         .duration(120)
@@ -994,12 +977,12 @@ function renderDagForSelectedLayer() {
     .attr('height', nodeHeight)
     .attr('preserveAspectRatio', 'xMidYMid meet')
     // Some browsers still require xlink:href
-    .attr('href', (node: any) => {
-      const datum = node?.data
+    .attr('href', (node) => {
+      const datum = node.data
       return getOrCreateThumbnail(layer_index.value, datum.id, datum.revs) ?? ''
     })
-    .attr('xlink:href', (node: any) => {
-      const datum = node?.data
+    .attr('xlink:href', (node) => {
+      const datum = node.data
       return getOrCreateThumbnail(layer_index.value, datum.id, datum.revs) ?? ''
     })
 
@@ -1022,7 +1005,7 @@ function renderDagForSelectedLayer() {
     .attr('fill', '#fff')
     .attr('x', 0)
     .attr('y', -nodeHeight / 2 + overlayHeight / 2)
-    .text((node: any) => node.id?.slice(0, 7) ?? '')
+    .text((node) => node.id?.slice(0, 7) ?? '')
 
   nodeG
     .append('rect')
@@ -1032,13 +1015,13 @@ function renderDagForSelectedLayer() {
     .attr('height', nodeHeight)
     .attr('rx', 4)
     .attr('fill', 'none')
-    .attr('stroke', (node: any) => {
+    .attr('stroke', (node) => {
       return head_hash.value[layer_index.value] === node.id ? '#ff6600' : '#333'
     })
     .attr('stroke-width', 1.5)
 
   const layers = new Map<number, number>()
-  for (const n of laidOut.descendants()) {
+  for (const n of nodes) {
     const layer = n.layer
     const y = n.y
     if (typeof layer === 'number' && !layers.has(layer)) layers.set(layer, y)
