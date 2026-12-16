@@ -91,6 +91,7 @@
               v-for="(layer, idx) in all_stage_layers"
               :key="layer.index"
               :id="`layer${idx + 1}`"
+              :hidden="!layer.visible"
               width="960"
               height="800"
             ></canvas>
@@ -123,20 +124,39 @@
             </div>
           </div>
           <div id="layers">
-            <button
-              v-for="(layer, idx) in all_stage_layers"
-              :key="layer.index"
-              type="button"
-              class="layer_card"
-              :aria-pressed="idx === layer_index"
-              @click="selectLayerByIndex(idx)"
+            <div
+              v-for="{ index, chart, omitted } in layerRows"
+              :key="index"
+              class="layer_row"
+              :class="{ selected: index === layer_index }"
             >
-              <span class="layer_card_preview" aria-hidden="true">
-                <img v-if="head_hash[idx]" :src="getLayerPreviewForLayer(idx)" alt="">
-                <span v-else class="layer_card_placeholder">No revision</span>
-              </span>
-              <span>Layer {{ idx }}</span>
-            </button>
+              <button
+                type="button"
+                class="layer_select"
+                :aria-pressed="index === layer_index"
+                @click="selectLayerByIndex(index)"
+              >
+                <span class="layer_preview">
+                  <img v-if="head_hash[index]" :src="getLayerPreviewForLayer(index)" alt="">
+                </span>
+                <span class="layer_info">
+                  <span>Layer {{ index }} <small v-if="omitted">… +{{ omitted }}</small></span>
+                  <svg v-if="chart" :viewBox="`0 0 ${chart.width} 32`" :width="chart.width"
+                       height="32" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
+                    <path v-for="edge in chart.edges" :key="edge.id" :d="edge.path"
+                          fill="none" stroke="#94a6bc" stroke-width="2" />
+                    <circle v-for="node in chart.nodes" :key="node.data.id"
+                            :cx="node.y" :cy="node.x" r="4"
+                            :class="{ current: node.data.id === head_hash[index] }" />
+                  </svg>
+                  <small v-else>No revision</small>
+                </span>
+              </button>
+              <label class="layer_visibility" :title="`Layer ${index} visibility`">
+                <input type="checkbox" v-model="all_stage_layers[index].visible"
+                       :aria-label="`Show Layer ${index}`">
+              </label>
+            </div>
           </div>
         </section>
 
@@ -145,6 +165,15 @@
             <h2 id="revisions_heading">Revisions</h2>
             <span class="layer_status">Layer {{ layer_index }}</span>
           </div>
+          <button
+            v-if="selectedHistory?.omitted"
+            type="button"
+            class="btn btn-sm btn-link"
+            :aria-expanded="showFullHistory"
+            @click="showFullHistory = !showFullHistory"
+          >
+            {{ showFullHistory ? `Show latest ${revisionLimit}` : `… Show ${selectedHistory.omitted} earlier` }}
+          </button>
           <p v-if="!head_hash[layer_index]" class="revisions_empty">Save a revision to see it here.</p>
           <div id="dag_div">
             <svg id="dag"></svg>
@@ -183,6 +212,7 @@ type PixiStage = {
 }
 
 type LayerRuntime = {
+  visible: boolean
   index: number
   stage: PixiStage | null
   color: string
@@ -242,7 +272,7 @@ async function exportPsd() {
     const stages = all_stage_layers.value.map(layer => {
       if (!layer.stage) throw new Error('Layer canvas is not ready')
       layer.stage.render()
-      return { index: layer.index, canvas: layer.stage.canvas }
+      return { index: layer.index, hidden: !layer.visible, canvas: layer.stage.canvas }
     })
 
     const { width, height } = stages[0].canvas
@@ -253,7 +283,9 @@ async function exportPsd() {
     if (!context) throw new Error('Could not create the PSD preview')
 
     // Canvas elements are stacked from bottom to top in the page.
-    for (const stage of stages) context.drawImage(stage.canvas, 0, 0)
+    for (const stage of stages) {
+      if (!stage.hidden) context.drawImage(stage.canvas, 0, 0)
+    }
 
     const psd: Psd = {
       width,
@@ -262,6 +294,7 @@ async function exportPsd() {
       // PSD layers are listed from top to bottom.
       children: stages.reverse().map(stage => ({
         name: `Layer ${stage.index}`,
+        hidden: stage.hidden,
         canvas: stage.canvas
       }))
     }
@@ -577,6 +610,7 @@ async function addLayer() {
 
   all_stage_layers.value.push({
     index,
+    visible: true,
     stage: null,
     color: '#000000',
     undo_stack: [],
@@ -680,11 +714,6 @@ function handleRedo() {
     return
   }
   st.container.addChild(createStrokeGraphics(stroke.id, stroke.color, stroke.width ?? 2, stroke.points))
-
-  if (pixi && drawing_stage.value) {
-    const color = all_stage_layers.value[layer_index.value].color || '#000000'
-    drawing_stage.value.container.addChild(createStrokeGraphics(stroke.id, color, stroke.width ?? 2, stroke.points))
-  }
 
   renderAll()
 }
@@ -802,6 +831,47 @@ function buildDagDataForLayer(layerIdx: number): DagNodeDatum[] {
   return orderedIds.map((id) => nodeById.get(id)!)
 }
 
+// Each snapshot has at most one parent. Lay out the same history left to right.
+function layerChart(data: DagNodeDatum[]) {
+  if (!data.length) return null
+  // Cropping can leave several branches without a visible parent.
+  const origin: DagNodeDatum = { id: 'origin', parentIds: [], revs: [], index: -1 }
+  const root = d3.stratify<DagNodeDatum>()
+    .id(node => node.id)
+    .parentId(node => node === origin ? undefined : node.parentIds[0] ?? origin.id)([origin, ...data])
+  const width = Math.min(120, 14 + (root.height - 1) * 20)
+  const tree = d3.tree<DagNodeDatum>().size([32, 1])(root)
+  const nodes = tree.descendants().slice(1)
+  const spacing = (width - 14) / Math.max(1, root.height - 1)
+  for (const node of nodes) node.y = 7 + (node.depth - 1) * spacing
+  const edges = tree.links().filter(edge => edge.source !== tree).map(({ source, target }) => ({
+    id: target.data.id,
+    path: `M${source.y},${source.x} L${target.y},${target.x}`
+  }))
+  return { width, nodes, edges }
+}
+
+const revisionLimit = 20
+const showFullHistory = ref(false)
+
+function recentHistory(history: DagNodeDatum[]) {
+  if (history.length <= revisionLimit) return history
+  const recent = history.slice(-revisionLimit)
+  const visible = new Set(recent.map(node => node.id))
+  return recent.map(node => ({
+    ...node,
+    parentIds: node.parentIds.filter(id => visible.has(id))
+  }))
+}
+
+const layerRows = computed(() => all_stage_layers.value.map(({ index }) => {
+  const history = buildDagDataForLayer(index)
+  const data = recentHistory(history)
+  return { index, history, data, omitted: history.length - data.length, chart: layerChart(data) }
+}).reverse())
+
+const selectedHistory = computed(() => layerRows.value.find(row => row.index === layer_index.value))
+
 function renderDagForSelectedLayer() {
   const svgEl = document.querySelector<SVGSVGElement>('#dag')
   if (!svgEl) return
@@ -809,7 +879,9 @@ function renderDagForSelectedLayer() {
   const svg = d3.select(svgEl)
   svg.selectAll('*').remove()
 
-  const data = buildDagDataForLayer(layer_index.value)
+  const row = selectedHistory.value
+  if (!row) return
+  const data = showFullHistory.value ? row.history : row.data
   if (data.length === 0) return
 
   let dag: any
@@ -1051,7 +1123,7 @@ onMounted(async () => {
 
     const layer = all_stage_layers.value[layer_index.value]
     const layerStage = layer?.stage
-    if (!layerStage) return
+    if (!layerStage || !layer.visible) return
 
     activePointerId = ev.pointerId
     try {
@@ -1154,7 +1226,9 @@ onMounted(async () => {
 })
 
 // レイヤー切り替えるとDAG再描画
+watch(showFullHistory, scheduleDagRender)
 watch(layer_index, () => {
+  showFullHistory.value = false
   scheduleDagRender()
 })
 
@@ -1369,61 +1443,104 @@ onBeforeUnmount(() => {
 }
 
 #layers {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
-  gap: 0.5rem;
   min-height: 0;
-  padding: 0.25rem 0.75rem 0.75rem;
   overflow: auto;
+  border-top: 1px solid var(--editor-border);
+  container-type: inline-size;
 }
 
-.layer_card {
-  display: grid;
-  gap: 0.25rem;
+.layer_row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--editor-border);
+}
+
+.layer_row:hover {
+  background: #f5f8fc;
+}
+
+.layer_row.selected {
+  background: #e2eeff;
+  color: #084298;
+  box-shadow: inset 3px 0 var(--bs-primary);
+}
+
+.layer_select {
+  display: flex;
+  align-items: center;
+  flex: 1;
   min-width: 0;
-  padding: 0.25rem;
-  border: 1px solid var(--editor-border);
-  border-radius: 0.375rem;
-  background: #f8fafc;
+  gap: 0.75rem;
+  padding: 0.3125rem 0 0.3125rem 0.75rem;
+  background: transparent;
+  border: 0;
   color: inherit;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
-.layer_card:hover,
-.layer_card[aria-pressed='true'] {
-  border-color: var(--bs-primary);
-}
-
-.layer_card[aria-pressed='true'] {
-  background: #edf4ff;
-  color: #084298;
-}
-
-.layer_card:focus-visible {
+.layer_select:focus-visible {
   outline: 2px solid var(--bs-primary);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
-.layer_card_preview {
-  display: grid;
-  place-items: center;
+.layer_preview {
+  /* Match the previous three-column grid after gaps, padding and borders. */
+  flex: none;
+  width: calc((100cqw - 2.5rem) / 3 - 10px);
   aspect-ratio: 6 / 5;
-  border-radius: 0.25rem;
-  background: #fff;
-  overflow: hidden;
+  outline: 1px solid #b9c6d6;
+  border-radius: 2px;
+  background: repeating-conic-gradient(#edf1f6 0 25%, white 0 50%) 0 0 / 12px 12px;
 }
 
-.layer_card_preview img {
+@container (width < 16rem) {
+  .layer_preview {
+    width: calc((100cqw - 2rem) / 2 - 10px);
+  }
+}
+
+.layer_preview img {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
 }
 
-.layer_card_placeholder {
+.layer_info {
+  display: grid;
+  min-width: 0;
+  text-align: start;
+}
+
+.layer_info small {
   color: var(--editor-muted);
-  font-size: 0.625rem;
   font-weight: 400;
+}
+
+.layer_info svg {
+  max-width: 100%;
+  fill: var(--editor-muted);
+}
+
+.layer_info .current {
+  fill: var(--bs-primary);
+  stroke: white;
+  stroke-width: 2;
+  r: 6px;
+}
+
+.layer_visibility {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  cursor: pointer;
+}
+
+.layer_visibility input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--bs-primary);
+  cursor: pointer;
 }
 
 .revisions_empty {
@@ -1477,8 +1594,12 @@ onBeforeUnmount(() => {
   }
 
   #layers {
-    grid-template-columns: repeat(auto-fill, 5rem);
+
     max-height: 14rem;
+  }
+
+  .layer_preview {
+    width: calc(5rem - 10px);
   }
 
   #dag_div {
