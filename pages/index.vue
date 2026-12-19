@@ -3,6 +3,14 @@
     <header class="editor_header">
       <h1 class="editor_title">illustVCS</h1>
 
+      <ul class="shortcuts" aria-label="Keyboard shortcuts">
+        <li><kbd>Ctrl</kbd> Undo</li>
+        <li><kbd>R</kbd> Redo</li>
+        <li><kbd>S</kbd> Save</li>
+        <li><kbd>L</kbd> Next layer</li>
+        <li><kbd>Shift+D</kbd> Toggle eraser</li>
+      </ul>
+
       <div class="editor_actions" role="group" aria-label="Drawing actions">
         <div class="btn-group" role="group" aria-label="Undo and redo">
           <button
@@ -1271,6 +1279,31 @@ onBeforeUnmount(() => {
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.025em;
+}
+
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #523717;
+  font-size: 0.8125rem;
+}
+
+.shortcuts kbd {
+  padding: 0.0625rem 0.25rem;
+  border: 1px solid #ae814a;
+  background: #fff4e4;
+  color: inherit;
+}
+
+@media (max-width: 60rem) {
+  .shortcuts {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 
 .editor_actions {
