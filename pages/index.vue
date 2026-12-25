@@ -35,17 +35,19 @@
         <button
           type="button"
           class="btn btn-sm btn-outline-secondary header_button"
-          :disabled="!canExportPsd || isExportingPsd"
-          @click="exportPsd"
+          v-for="format in exportFormats"
+          :key="format"
+          :disabled="!canExport || exportingFormat !== null"
+          @click="exportImage(format)"
         >
-          {{ isExportingPsd ? 'Exporting PSD...' : 'Export PSD' }}
+          {{ exportingFormat === format ? `Exporting ${format}...` : `Export ${format}` }}
         </button>
         <button type="button" class="btn btn-sm btn-primary" title="Save (S)" @click="saveRevision">
           Save
         </button>
       </div>
 
-      <p v-if="psdExportError" class="export_error text-danger" role="alert">{{ psdExportError }}</p>
+      <p v-if="exportError" class="export_error text-danger" role="alert">{{ exportError }}</p>
     </header>
 
     <main class="workspace">
@@ -260,19 +262,30 @@ const canRedo = computed(() => {
 })
 
 const isInitialCanvasReady = ref(false)
-const canExportPsd = computed(() =>
+const canExport = computed(() =>
   isInitialCanvasReady.value &&
   all_stage_layers.value.length > 0 &&
   all_stage_layers.value.every(layer => layer.stage)
 )
-const isExportingPsd = ref(false)
-const psdExportError = ref('')
+const exportFormats = ['PSD', 'PNG'] as const
+type ExportFormat = typeof exportFormats[number]
+const exportingFormat = ref<ExportFormat | null>(null)
+const exportError = ref('')
 
-async function exportPsd() {
-  if (!canExportPsd.value || isExportingPsd.value) return
+function encodePng(canvas: HTMLCanvasElement) {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (blob) resolve(blob)
+      else reject(new Error('Could not encode PNG'))
+    }, 'image/png')
+  })
+}
 
-  isExportingPsd.value = true
-  psdExportError.value = ''
+async function exportImage(format: ExportFormat) {
+  if (!canExport.value || exportingFormat.value) return
+
+  exportingFormat.value = format
+  exportError.value = ''
 
   try {
     await nextTick()
@@ -287,40 +300,46 @@ async function exportPsd() {
     composite.width = width
     composite.height = height
     const context = composite.getContext('2d')
-    if (!context) throw new Error('Could not create the PSD preview')
+    if (!context) throw new Error('Could not create the composite image')
 
     // Canvas elements are stacked from bottom to top in the page.
     for (const stage of stages) {
       if (!stage.hidden) context.drawImage(stage.canvas, 0, 0)
     }
 
-    const psd: Psd = {
-      width,
-      height,
-      canvas: composite,
-      // PSD layers are listed from top to bottom.
-      children: stages.reverse().map(stage => ({
-        name: `Layer ${stage.index}`,
-        hidden: stage.hidden,
-        canvas: stage.canvas
-      }))
+    let blob: Blob
+    if (format === 'PNG') {
+      blob = await encodePng(composite)
+    } else {
+      const psd: Psd = {
+        width,
+        height,
+        canvas: composite,
+        // PSD layers are listed from top to bottom.
+        children: stages.reverse().map(stage => ({
+          name: `Layer ${stage.index}`,
+          hidden: stage.hidden,
+          canvas: stage.canvas
+        }))
+      }
+
+      const { writePsd } = await import('ag-psd')
+      blob = new Blob([writePsd(psd)], { type: 'image/vnd.adobe.photoshop' })
     }
 
-    const { writePsd } = await import('ag-psd')
-    const blob = new Blob([writePsd(psd)], { type: 'image/vnd.adobe.photoshop' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'illustVCS.psd'
+    link.download = `illustVCS.${format.toLowerCase()}`
     document.body.appendChild(link)
     link.click()
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   } catch (error) {
-    console.error('PSD export failed', error)
-    psdExportError.value = 'PSD export failed. Please try again.'
+    console.error(`${format} export failed`, error)
+    exportError.value = `${format} export failed. Please try again.`
   } finally {
-    isExportingPsd.value = false
+    exportingFormat.value = null
   }
 }
 
