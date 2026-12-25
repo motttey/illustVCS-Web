@@ -1547,8 +1547,10 @@ onBeforeUnmount(() => {
 
 .layer_visibility {
   display: grid;
+  align-self: flex-start;
   place-items: center;
   width: 2.5rem;
+  height: 2rem;
   cursor: pointer;
 }
 
