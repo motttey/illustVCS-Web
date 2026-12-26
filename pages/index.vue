@@ -11,27 +11,7 @@
         <li><kbd>Shift+D</kbd> Toggle eraser</li>
       </ul>
 
-      <div class="editor_actions" role="group" aria-label="Drawing actions">
-        <div class="btn-group" role="group" aria-label="Undo and redo">
-          <button
-            type="button"
-            class="btn btn-sm btn-outline-secondary header_button"
-            title="Undo (Ctrl)"
-            :disabled="!canUndo"
-            @click="handleUndo"
-          >
-            Undo
-          </button>
-          <button
-            type="button"
-            class="btn btn-sm btn-outline-secondary header_button"
-            title="Redo (R)"
-            :disabled="!canRedo"
-            @click="handleRedo"
-          >
-            Redo
-          </button>
-        </div>
+      <div class="btn-group" role="group" aria-label="Export image">
         <button
           type="button"
           class="btn btn-sm btn-outline-secondary header_button"
@@ -41,9 +21,6 @@
           @click="exportImage(format)"
         >
           {{ exportingFormat === format ? `Exporting ${format}...` : `Export ${format}` }}
-        </button>
-        <button type="button" class="btn btn-sm btn-primary" title="Save (S)" @click="saveRevision">
-          Save
         </button>
       </div>
 
@@ -75,6 +52,31 @@
               Eraser
             </button>
           </div>
+
+          <div class="btn-group" role="group" aria-label="Undo and redo">
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary"
+              title="Undo (Ctrl)"
+              :disabled="!canUndo"
+              @click="handleUndo"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary"
+              title="Redo (R)"
+              :disabled="!canRedo"
+              @click="handleRedo"
+            >
+              Redo
+            </button>
+          </div>
+
+          <button type="button" class="btn btn-sm btn-primary" title="Save (S)" @click="saveRevision">
+            Save
+          </button>
 
           <div class="tool_field">
             <label for="inputColor">Color</label>
@@ -1323,13 +1325,6 @@ onBeforeUnmount(() => {
     order: 1;
     flex-basis: 100%;
   }
-}
-
-.editor_actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
 }
 
 .header_button {
