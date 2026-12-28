@@ -524,44 +524,79 @@ function getLayerPreviewForLayer(layerIdx: number) {
   return getOrCreateLayerPreview(layerIdx, headId, revs) ?? ''
 }
 
-function renderRevisionToTempCanvas(layerIdx: number, revIds: ObjectId[]) {
-  const layer = all_stage_layers.value[layerIdx]
-  if (!layer?.stage) return undefined
+const REVISION_HEADER_HEIGHT = 20
 
-  const baseCanvas = layer.stage.canvas
-  const srcW = baseCanvas?.width ?? 960
-  const srcH = baseCanvas?.height ?? 800
+// Share the framing across saved branches, including strokes later undone.
+type PreviewBounds = { left: number; top: number; right: number; bottom: number }
+const previewBounds = ref<Record<number, PreviewBounds>>({})
+const measuredStrokes = new WeakSet<Stroke>()
 
-  const tempCanvas = document.createElement('canvas')
-  tempCanvas.width = srcW
-  tempCanvas.height = srcH
-
-  // For thumbnails/previews we don't need Pixi; draw directly with Canvas2D.
-  // This avoids Pixi renderer init cost and any renderTarget issues.
-  const ctx = tempCanvas.getContext('2d')
-  if (!ctx) return undefined
-
-  // Transparent background is OK; downstream toContainDataUrl fills white.
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-
-  const ids = (revIds ?? []).map((x) => x.toString())
+function extendPreviewBounds(layer: LayerRuntime, ids: ObjectId[]) {
+  const index = layer.index
+  const previous = previewBounds.value[index]
+  let { left, top, right, bottom } = previous ?? {
+    left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity
+  }
   for (const id of ids) {
     const stroke = layer.objectsById[id]
-    if (!stroke || stroke.points.length === 0) continue
+    if (!stroke || measuredStrokes.has(stroke)) continue
+    const radius = (stroke.width ?? 2) / 2
+    for (const { x, y } of stroke.points) {
+      left = Math.min(left, x - radius)
+      right = Math.max(right, x + radius)
+      top = Math.min(top, y - radius)
+      bottom = Math.max(bottom, y + radius)
+    }
+    if (inProgress?.id !== id) measuredStrokes.add(stroke)
+  }
+  if (left === Infinity) return
+  if (previous && previous.left === left && previous.right === right &&
+      previous.top === top && previous.bottom === bottom) return
 
+  previewBounds.value[index] = { left, top, right, bottom }
+  for (const cache of [thumbnailByLayerAndRevisionId, layerPreviewByLayerAndRevisionId]) {
+    for (const key of Object.keys(cache.value)) {
+      if (key.startsWith(index + ':')) delete cache.value[key]
+    }
+  }
+}
+
+function renderPreview(layerIdx: number, ids: ObjectId[], width: number, height: number, header = 0) {
+  const layer = all_stage_layers.value[layerIdx]
+  if (!layer?.stage) return undefined
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, width, height)
+
+  const bounds = previewBounds.value[layerIdx]
+  if (!bounds) return canvas.toDataURL('image/png')
+  const { left, top, right, bottom } = bounds
+  const scale = 0.8 * Math.min(width / (right - left), (height - header) / (bottom - top))
+  ctx.translate(width / 2, (height + header) / 2)
+  ctx.scale(scale, scale)
+  ctx.translate(-(left + right) / 2, -(top + bottom) / 2)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (const id of ids) {
+    const stroke = layer.objectsById[id]
+    if (!stroke?.points.length) continue
     ctx.strokeStyle = stroke.color
     ctx.lineWidth = stroke.width ?? 2
     ctx.beginPath()
-    ctx.moveTo(stroke.points[0].x, stroke.points[0].y)
+    const [first] = stroke.points
+    ctx.moveTo(first.x, first.y)
+    if (stroke.points.length === 1) ctx.lineTo(first.x, first.y)
     for (let i = 1; i < stroke.points.length; i++) {
-      const p = stroke.points[i]
-      ctx.lineTo(p.x, p.y)
+      const point = stroke.points[i]
+      ctx.lineTo(point.x, point.y)
     }
     ctx.stroke()
   }
-
-  return { tempCanvas, srcW, srcH }
+  return canvas.toDataURL('image/png')
 }
 
 function getOrCreateRenderedDataUrl(
@@ -577,53 +612,16 @@ function getOrCreateRenderedDataUrl(
   return dataUrl
 }
 
-function toContainDataUrl(
-  srcCanvas: HTMLCanvasElement,
-  srcW: number,
-  srcH: number,
-  destW: number,
-  destH: number
-) {
-  const canvas = document.createElement('canvas')
-  canvas.width = destW
-  canvas.height = destH
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return undefined
-
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, destW, destH)
-
-  const scale = Math.min(destW / srcW, destH / srcH)
-  const dw = srcW * scale
-  const dh = srcH * scale
-  const dx = (destW - dw) / 2
-  const dy = (destH - dh) / 2
-  ctx.drawImage(srcCanvas, 0, 0, srcW, srcH, dx, dy, dw, dh)
-
-  return canvas.toDataURL('image/png')
-}
-
-function getOrCreateThumbnail(layerIdx: number, revisionId: string, revIds: Array<ObjectId>) {
-  const cacheKey = `${layerIdx}:${revisionId}`
-  return getOrCreateRenderedDataUrl(thumbnailByLayerAndRevisionId, cacheKey, () => {
-    const rendered = renderRevisionToTempCanvas(layerIdx, revIds)
-    if (!rendered) return undefined
-    const { tempCanvas, srcW, srcH } = rendered
-
-    // Keep original aspect ratio (contain) inside a square thumbnail
-    return toContainDataUrl(tempCanvas, srcW, srcH, THUMB_SIZE, THUMB_SIZE)
-  })
+function getOrCreateThumbnail(layerIdx: number, revisionId: string, revIds: ObjectId[]) {
+  return getOrCreateRenderedDataUrl(thumbnailByLayerAndRevisionId, `${layerIdx}:${revisionId}`, () =>
+    renderPreview(layerIdx, revIds, THUMB_SIZE, THUMB_SIZE, REVISION_HEADER_HEIGHT)
+  )
 }
 
 function getOrCreateLayerPreview(layerIdx: number, revisionId: string, revIds: ObjectId[]) {
-  const cacheKey = `${layerIdx}:${revisionId}`
-  return getOrCreateRenderedDataUrl(layerPreviewByLayerAndRevisionId, cacheKey, () => {
-    const rendered = renderRevisionToTempCanvas(layerIdx, revIds)
-    if (!rendered) return undefined
-    const { tempCanvas, srcW, srcH } = rendered
-
-    return toContainDataUrl(tempCanvas, srcW, srcH, LAYER_PREVIEW_W, LAYER_PREVIEW_H)
-  })
+  return getOrCreateRenderedDataUrl(layerPreviewByLayerAndRevisionId, `${layerIdx}:${revisionId}`, () =>
+    renderPreview(layerIdx, revIds, LAYER_PREVIEW_W, LAYER_PREVIEW_H)
+  )
 }
 
 async function addLayer() {
@@ -749,6 +747,7 @@ function saveRevision() {
     const rev = (layer.stage?.container?.children?.map((x) => String(x.label ?? '')) ?? []).filter(Boolean)
     // ハッシュを作成してレイヤーのキーとする
     const layerKey = sha256(`${layer.index}:${rev.join(',')}`).toString()
+    extendPreviewBounds(layer, rev)
     layer_objects.push({ key: layerKey, revs: rev })
     head_hash.value[layer.index] = layerKey
   })
@@ -1015,7 +1014,7 @@ function renderDagForSelectedLayer() {
       return getOrCreateThumbnail(layer_index.value, datum.id, datum.revs) ?? ''
     })
 
-  const overlayHeight = 20
+  const overlayHeight = REVISION_HEADER_HEIGHT
   nodeG
     .append('rect')
     .attr('x', -nodeWidth / 2)
