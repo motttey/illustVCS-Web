@@ -26,11 +26,22 @@ export default defineNuxtConfig({
     }
   },
 
+  hooks: {
+    // Remove once Nuxt migrates both builds to dev.sourcemap.css.
+    // https://github.com/nuxt/nuxt/issues/37334
+    'vite:extendConfig'(config) {
+      const css = config.css?.devSourcemap
+      if (css === undefined) return
+      config.dev ??= {}
+      config.dev.sourcemap ??= { css }
+      delete config.css.devSourcemap
+    }
+  },
+
   vite: {
     optimizeDeps: {
       include: [
         'bootstrap-vue-next',
-        '@vue/devtools-core',
         '@vue/devtools-kit',
         'ag-psd',
         'crypto-js/sha256',
