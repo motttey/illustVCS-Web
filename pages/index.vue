@@ -186,7 +186,7 @@
           >
             {{ showFullHistory ? `Show latest ${revisionLimit}` : `… Show ${selectedHistory.omitted} earlier` }}
           </button>
-          <p v-if="!head_hash[layer_index]" class="revisions_empty">Save a revision to see it here.</p>
+          <p v-if="!head_hash[layer_index]" class="revisions_empty">作業履歴がここに表示されます。</p>
           <div id="dag_div">
             <svg id="dag"></svg>
           </div>
