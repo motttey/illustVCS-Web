@@ -1,13 +1,25 @@
+const title = 'illustVCS – Version Control Systsem for Illustrations in the Browser'
+const description = 'Draw in your browser, save revisions for each layer, and revisit earlier versions of your artwork. Export your illustration as a PSD or PNG file.'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-01-24',
 
   app: {
     head: {
-      title: 'IllustVCS - A Version Control System for Illustrators',
+      title,
+      htmlAttrs: { lang: 'ja' },
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'description', content: process.env.npm_package_description || '' }
+        { name: 'description', content: description },
+        { name: 'application-name', content: 'illustVCS' },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:site_name', content: 'illustVCS' },
+        { property: 'og:title', content: title },
+        { property: 'og:description', content: description },
+        { name: 'twitter:card', content: 'summary' },
+        { name: 'twitter:title', content: title },
+        { name: 'twitter:description', content: description }
       ],
       link: [{ rel: 'icon', type: 'image/png', href: `${process.env.NUXT_APP_BASE_URL || '/'}favicon.png` }]
     }
