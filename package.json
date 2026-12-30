@@ -27,5 +27,13 @@
     "@nuxt/typescript-build": "^3.0.2",
     "@types/crypto-js": "^4.2.2",
     "@types/d3": "^7.4.3"
+  },
+  "overrides": {
+    "readdir-glob": {
+      "minimatch": "^11.0.31"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "^8.2.3"
+    }
   }
 }
