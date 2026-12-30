@@ -1265,6 +1265,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .editor {
+  --bs-primary: #22b8cf;
+  --editor-tint: #e3fafc;
   --editor-ink: #1c2738;
   --editor-muted: #536276;
   --editor-border: #dbe2eb;
@@ -1289,8 +1291,8 @@ onBeforeUnmount(() => {
   gap: 0.375rem 1rem;
   min-height: 3.25rem;
   padding: 0.5rem var(--editor-gutter);
-  border-bottom: 1px solid #e9bb7b;
-  background: #ffe2b8;
+  border-bottom: 1px solid var(--bs-primary);
+  background: var(--editor-tint);
 }
 
 .editor_title {
@@ -1308,14 +1310,14 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 0;
   list-style: none;
-  color: #523717;
+  color: #0b5361;
   font-size: 0.8125rem;
 }
 
 .shortcuts kbd {
   padding: 0.0625rem 0.25rem;
-  border: 1px solid #ae814a;
-  background: #fff4e4;
+  border: 1px solid var(--bs-primary);
+  background: #f5feff;
   color: inherit;
 }
 
@@ -1326,17 +1328,37 @@ onBeforeUnmount(() => {
   }
 }
 
+.editor .btn-link {
+  --bs-btn-color: #0b7285;
+  --bs-btn-hover-color: #0b5361;
+  --bs-btn-active-color: #083b45;
+  --bs-btn-focus-shadow-rgb: 34, 184, 207;
+}
+
+.editor .btn-outline-primary,
 .header_button {
-  --bs-btn-color: #523717;
-  --bs-btn-border-color: #ae814a;
-  --bs-btn-hover-color: #3a290f;
-  --bs-btn-hover-bg: #f5ce96;
-  --bs-btn-hover-border-color: #8f6533;
-  --bs-btn-active-color: #3a290f;
-  --bs-btn-active-bg: #f0c183;
-  --bs-btn-active-border-color: #8f6533;
-  --bs-btn-disabled-color: #523717;
-  --bs-btn-disabled-border-color: #ae814a;
+  --bs-btn-color: #0b5361;
+}
+
+.editor .btn-primary {
+  --bs-btn-color: #032c34;
+  --bs-btn-bg: var(--bs-primary);
+}
+
+.editor .btn-primary,
+.editor .btn-outline-primary,
+.header_button {
+  --bs-btn-focus-shadow-rgb: 34, 184, 207;
+  --bs-btn-disabled-bg: var(--editor-tint);
+  --bs-btn-border-color: var(--bs-primary);
+  --bs-btn-hover-color: #083b45;
+  --bs-btn-hover-bg: #c5f6fa;
+  --bs-btn-hover-border-color: #1098ad;
+  --bs-btn-active-color: #083b45;
+  --bs-btn-active-bg: #99e9f2;
+  --bs-btn-active-border-color: #1098ad;
+  --bs-btn-disabled-color: #0b5361;
+  --bs-btn-disabled-border-color: var(--bs-primary);
 }
 
 .export_error {
@@ -1485,12 +1507,12 @@ onBeforeUnmount(() => {
 }
 
 .layer_row:hover {
-  background: #f5f8fc;
+  background: #f0fbfc;
 }
 
 .layer_row.selected {
-  background: #e2eeff;
-  color: #084298;
+  background: var(--editor-tint);
+  color: #0b5361;
   box-shadow: inset 3px 0 var(--bs-primary);
 }
 
